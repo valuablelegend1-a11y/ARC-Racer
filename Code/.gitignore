@@ -1,0 +1,14 @@
+# PlatformIO build output and local tooling
+.pio/
+.pioenvs/
+.piolibdeps/
+.vscode/
+*.log
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Keep the prebuilt release binaries in firmware/ tracked.
+!firmware/*.bin
