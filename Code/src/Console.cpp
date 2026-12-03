@@ -5,6 +5,11 @@
 #include "ButtonManager.h"
 #include "SteeringSensor.h"
 
+#if ARC_F1_TELEMETRY
+#include "F1Telemetry.h"
+#include "WifiSetup.h"
+#endif
+
 namespace
 {
 constexpr size_t MAX_LINE_LENGTH = 96;
@@ -39,13 +44,16 @@ void makeButtonMaskText(char *out, size_t outSize, uint8_t mask)
 } // namespace
 
 void Console::begin(SettingsStore &store, Settings &settings, SteeringSensor &sensor,
-                    ButtonManager &buttons, BleGamepad &gamepad)
+                    ButtonManager &buttons, BleGamepad &gamepad,
+                    F1Telemetry *telemetry, WifiSetup *wifi)
 {
   _store = &store;
   _settings = &settings;
   _sensor = &sensor;
   _buttons = &buttons;
   _gamepad = &gamepad;
+  _telemetry = telemetry;
+  _wifi = wifi;
 
   Serial.println();
   Serial.printf("ARC-Racer Wheel firmware v%s\n", ARC_FIRMWARE_VERSION);
@@ -229,6 +237,56 @@ void Console::handleLine(String line)
     return;
   }
 
+  if (command == "wifi")
+  {
+#if ARC_F1_TELEMETRY
+    if (_wifi == nullptr)
+    {
+      printErr("Wi-Fi support is not available");
+      return;
+    }
+
+    args.toLowerCase();
+    if (args.isEmpty() || args == "status")
+    {
+      printWifiStatus();
+      return;
+    }
+    if (args == "reset" || args == "forget")
+    {
+      _wifi->reset();
+      printOk("Wi-Fi credentials cleared; setup portal started");
+      return;
+    }
+    if (args == "retry")
+    {
+      _wifi->retry();
+      printOk("retrying saved Wi-Fi network");
+      return;
+    }
+
+    printErr("use: wifi [status|retry|reset]");
+#else
+    printErr("Wi-Fi support is disabled in this build");
+#endif
+    return;
+  }
+
+  if (command == "f1" || command == "telemetry")
+  {
+#if ARC_F1_TELEMETRY
+    if (_telemetry == nullptr)
+    {
+      printErr("F1 telemetry support is not available");
+      return;
+    }
+    printF1Status();
+#else
+    printErr("F1 telemetry is disabled in this build");
+#endif
+    return;
+  }
+
   if (command == "save")
   {
     if (_store->save(*_settings))
@@ -316,6 +374,32 @@ void Console::printStatus()
   char mask[BUTTON_COUNT + 1];
   makeButtonMaskText(mask, sizeof(mask), _buttons->pressedMask());
   Serial.printf("Pressed   : %s\n", mask);
+
+#if ARC_F1_TELEMETRY
+  if (_wifi != nullptr)
+  {
+    const WifiStatus &w = _wifi->status();
+    Serial.printf("Wi-Fi     : %s  ssid=%s  IP=%s  RSSI=%d dBm\n",
+                  _wifi->modeText(),
+                  w.ssid[0] != '\0' ? w.ssid : "-",
+                  w.ip[0] != '\0' ? w.ip : "-",
+                  (int)w.rssi);
+    if (w.portalActive)
+      Serial.printf("Setup AP  : %s  http://%s/\n", F1_WIFI_AP_SSID,
+                    w.apIp[0] != '\0' ? w.apIp : "192.168.4.1");
+  }
+
+  if (_telemetry != nullptr)
+  {
+    const F1TelemetryState &t = _telemetry->state();
+    Serial.printf("F1 UDP    : %s  port=%u  format=%u  player=%u  packets=%u\n",
+                  t.active ? "receiving" : "waiting",
+                  (unsigned)_telemetry->port(),
+                  (unsigned)t.packetFormat,
+                  (unsigned)t.playerIndex,
+                  (unsigned)t.packets);
+  }
+#endif
 }
 
 void Console::printHelp()
@@ -331,12 +415,77 @@ void Console::printHelp()
   Serial.println("  map <1..6> <1..N>        remap a physical button to a HID button");
   Serial.println("  mapdefault               restore the default button mapping");
   Serial.println("  stream on|off            continuous angle/button telemetry");
+#if ARC_F1_TELEMETRY
+  Serial.println("  wifi [status|retry|reset] Wi-Fi link and captive portal");
+  Serial.println("  f1                       F1 telemetry diagnostics");
+#endif
   Serial.println("  save                     save settings to NVS");
   Serial.println("  reset                    restore defaults and re-centre");
   Serial.println("  pair                     force BLE pairing mode");
   Serial.println("  forget                   delete stored BLE bonds");
   Serial.println("  version                  print firmware version");
   Serial.println();
+}
+
+void Console::printWifiStatus()
+{
+#if ARC_F1_TELEMETRY
+  if (_wifi == nullptr)
+  {
+    printErr("Wi-Fi support is not available");
+    return;
+  }
+
+  const WifiStatus &w = _wifi->status();
+  Serial.println();
+  Serial.printf("Wi-Fi mode : %s\n", _wifi->modeText());
+  Serial.printf("Credentials: %s\n", w.hasCredentials ? "saved" : "none");
+  Serial.printf("Network    : %s\n", w.ssid[0] != '\0' ? w.ssid : "-");
+  Serial.printf("IP address : %s\n", w.ip[0] != '\0' ? w.ip : "-");
+  Serial.printf("RSSI       : %d dBm\n", (int)w.rssi);
+  Serial.printf("Setup AP   : %s  http://%s/\n",
+                w.portalActive ? F1_WIFI_AP_SSID : "closed",
+                w.apIp[0] != '\0' ? w.apIp : "192.168.4.1");
+#endif
+}
+
+void Console::printF1Status()
+{
+#if ARC_F1_TELEMETRY
+  if (_telemetry == nullptr)
+  {
+    printErr("F1 telemetry support is not available");
+    return;
+  }
+
+  const F1TelemetryState &t = _telemetry->state();
+  const uint32_t now = millis();
+
+  Serial.println();
+  Serial.printf("UDP port   : %u  (%s)\n", (unsigned)_telemetry->port(),
+                _telemetry->started() ? "listening" : "not bound");
+  Serial.printf("State      : %s  format=%u  player=%u\n",
+                t.active ? "receiving" : "waiting",
+                (unsigned)t.packetFormat,
+                (unsigned)t.playerIndex);
+  Serial.printf("Packets    : %u received, %u valid\n",
+                (unsigned)t.packets, (unsigned)t.validPackets);
+  if (t.packets > 0)
+    Serial.printf("Last packet: id=%u  size=%u  age=%u ms\n",
+                  (unsigned)t.lastPacketId,
+                  (unsigned)t.lastPacketSize,
+                  (unsigned)(now - t.lastPacketMs));
+  else
+    Serial.println("Last packet: none");
+
+  Serial.printf("Lap        : %u  time=%u ms  last=%u ms  position=%u\n",
+                (unsigned)t.currentLap,
+                (unsigned)t.currentLapTimeMs,
+                (unsigned)t.lastLapTimeMs,
+                (unsigned)t.position);
+  Serial.printf("Car        : gear=%d  speed=%u km/h  rpm=%u\n",
+                (int)t.gear, (unsigned)t.speedKph, (unsigned)t.rpm);
+#endif
 }
 
 void Console::printStream()

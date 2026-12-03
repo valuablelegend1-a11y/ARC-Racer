@@ -9,13 +9,15 @@
 
 #include <Arduino.h>
 #include "Config.h"
+#include "TelemetryData.h"
 
 class WheelDisplay
 {
 public:
   void begin();
   void update(bool connected, bool encoderHealthy, bool magnetHealthy,
-              float angleDeg, uint16_t rangeDeg, uint8_t buttonMask);
+              float angleDeg, uint16_t rangeDeg, uint8_t buttonMask,
+              const F1TelemetryState &telemetry, const WifiStatus &wifi);
 
   bool available() const { return _available; }
 

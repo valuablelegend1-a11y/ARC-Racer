@@ -9,6 +9,11 @@
 #include "SteeringSensor.h"
 #include "WheelDisplay.h"
 
+#if ARC_F1_TELEMETRY
+#include "F1Telemetry.h"
+#include "WifiSetup.h"
+#endif
+
 BleGamepad bleGamepad(GAMEPAD_NAME, GAMEPAD_MANUFACTURER, 100);
 
 SettingsStore settingsStore;
@@ -17,6 +22,14 @@ SteeringSensor steering;
 ButtonManager buttons;
 WheelDisplay display;
 Console console;
+
+#if ARC_F1_TELEMETRY
+F1Telemetry telemetry;
+WifiSetup wifi;
+#else
+static const F1TelemetryState emptyTelemetry;
+static const WifiStatus emptyWifi;
+#endif
 
 bool lastConnected = false;
 uint32_t lastReportMs = 0;
@@ -69,7 +82,7 @@ static void sendGamepadState()
   bleGamepad.sendReport();
 }
 
-static void updateStatusLed(bool connected)
+static void updateStatusLed(bool connected, const F1TelemetryState &f1)
 {
   const bool fault = !steering.present() || !steering.magnetOk();
   const uint32_t now = millis();
@@ -89,6 +102,42 @@ static void updateStatusLed(bool connected)
   {
     on = true;
   }
+
+#if ARC_F1_TELEMETRY
+  // Shift blinker: invert the normal LED pattern for a short pulse on every
+  // gear change.  This is visible whether the LED is solid (BLE connected) or
+  // slowly blinking (advertising).
+  if (!fault)
+  {
+    static bool haveGear = false;
+    static int8_t lastGear = 0;
+    static uint32_t blinkStartMs = 0;
+
+    if (f1.active)
+    {
+      if (!haveGear)
+      {
+        haveGear = true;
+        lastGear = f1.gear;
+        blinkStartMs = now - F1_SHIFT_BLINK_MS;
+      }
+      else if (f1.gear != lastGear)
+      {
+        lastGear = f1.gear;
+        blinkStartMs = now;
+      }
+    }
+    else
+    {
+      haveGear = false;
+    }
+
+    if (haveGear && (uint32_t)(now - blinkStartMs) < F1_SHIFT_BLINK_MS)
+      on = !on;
+  }
+#else
+  (void)f1;
+#endif
 
   const bool level = LED_ACTIVE_HIGH ? on : !on;
   digitalWrite(PIN_STATUS_LED, level ? HIGH : LOW);
@@ -126,7 +175,15 @@ void setup()
   display.begin();
 
   configureGamepad();
+
+#if ARC_F1_TELEMETRY
+  const bool forceWifiSetup = buttons.pressed(4) && buttons.pressed(5);
+  console.begin(settingsStore, settings, steering, buttons, bleGamepad, &telemetry, &wifi);
+  wifi.begin(forceWifiSetup);
+  telemetry.begin();
+#else
   console.begin(settingsStore, settings, steering, buttons, bleGamepad);
+#endif
 
   Serial.printf("AS5600 encoder: %s\n", encoderFound ? "found" : "NOT FOUND");
   if (encoderFound)
@@ -153,6 +210,11 @@ void loop()
 {
   steering.update();
   buttons.update();
+
+#if ARC_F1_TELEMETRY
+  wifi.update();
+  telemetry.update();
+#endif
 
   const bool connected = bleGamepad.isConnected();
 
@@ -185,10 +247,19 @@ void loop()
 
   console.poll();
 
-  display.update(connected, steering.present(), steering.magnetOk(),
-                 steering.angleDeg(), settings.rangeDeg, buttons.pressedMask());
+#if ARC_F1_TELEMETRY
+  const F1TelemetryState &f1 = telemetry.state();
+  const WifiStatus &wifiStatus = wifi.status();
+#else
+  const F1TelemetryState &f1 = emptyTelemetry;
+  const WifiStatus &wifiStatus = emptyWifi;
+#endif
 
-  updateStatusLed(connected);
+  display.update(connected, steering.present(), steering.magnetOk(),
+                 steering.angleDeg(), settings.rangeDeg, buttons.pressedMask(),
+                 f1, wifiStatus);
+
+  updateStatusLed(connected, f1);
 
   delay(1);
 }

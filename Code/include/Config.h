@@ -11,7 +11,7 @@
 // ---------------------------------------------------------------------------
 // Firmware identity
 // ---------------------------------------------------------------------------
-#define ARC_FIRMWARE_VERSION "1.0.0"
+#define ARC_FIRMWARE_VERSION "1.1.0"
 
 // ---------------------------------------------------------------------------
 // Feature selection
@@ -38,6 +38,40 @@
 #define GAMEPAD_MAX_BUTTONS 11
 #else
 #define GAMEPAD_MAX_BUTTONS 16
+#endif
+
+// ---------------------------------------------------------------------------
+// F1 25 / 2026 Season Pack telemetry over Wi-Fi
+// ---------------------------------------------------------------------------
+// 1 = receive F1 telemetry over Wi-Fi and show the lap dash on the LCD
+// 0 = BLE-only build (smaller; no Wi-Fi stack or captive portal)
+#ifndef ARC_F1_TELEMETRY
+#define ARC_F1_TELEMETRY 1
+#endif
+
+#if ARC_F1_TELEMETRY
+// F1 25 sends UDP telemetry to this port by default.
+#define F1_UDP_PORT 20777
+
+// Largest supported telemetry packet (2026 CarTelemetry is 1448 bytes).
+#define F1_MAX_PACKET_SIZE 1600
+
+// Stop showing live data if no valid packet arrives for this long.
+#define F1_TELEMETRY_TIMEOUT_MS 3000
+
+// How long to try a saved Wi-Fi network before opening the setup portal.
+#define F1_WIFI_CONNECT_TIMEOUT_MS 20000
+
+// Keep the setup portal alive briefly after a successful connection so the
+// browser can show the result.
+#define F1_WIFI_PORTAL_LINGER_MS 5000
+
+// Open captive-portal SSID used for first-time Wi-Fi setup.
+#define F1_WIFI_AP_SSID "ARC-Racer-Setup"
+#define F1_WIFI_HOSTNAME "arc-racer"
+
+// How long the status LED inverts for each detected gear change.
+#define F1_SHIFT_BLINK_MS 180
 #endif
 
 // ---------------------------------------------------------------------------

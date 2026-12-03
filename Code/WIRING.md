@@ -2,7 +2,9 @@
 
 This guide covers the default build: **ESP32-WROOM-32**, **AS5600** magnetic
 encoder, **four face buttons**, **two paddle shifters**, **one status LED**, and
-an optional **16x2 LCD**.
+an optional **16x2 LCD**. The LCD can show the live F1 25 lap dash when the
+ESP32 is connected to Wi-Fi. Wi-Fi needs **no extra wiring**; the ESP32 antenna
+is built in.
 
 > **Before wiring:** disconnect power. Double-check polarity and never feed 5 V
 > into an ESP32 GPIO. All ESP32 GPIOs are 3.3 V logic.
@@ -176,24 +178,30 @@ GPIO2 ----[ 330 ohm ]----|>|---- GND
 This is the **16-pin HD44780-compatible** module in **4-bit parallel mode**.
 Only DB4-DB7 are used; DB0-DB3 stay unconnected.
 
+> **Pin labels:** many modules print the data pins as **`D0`-`D7`** instead of
+> **`DB0`-`DB7`**; they are the same pins. Some modules omit the **`RW`** label.
+> If a `RW` pin **is** present, tie it to **GND** (write-only mode). If your
+> module only exposes the labels `VSS, VDD, V0, RS, E, D0-D7, A, K` (no `RW`),
+> wire it exactly as shown in the table below.
+
 ### 16-pin header
 
-| LCD pin | Name | Connect to | Notes |
+| LCD pin | Label on module | Connect to | Notes |
 | --- | --- | --- | --- |
 | 1 | VSS | GND | Ground |
 | 2 | VDD | 5 V | Module logic supply |
 | 3 | V0 | Contrast wiper | Potentiometer between 5 V and GND |
 | 4 | RS | GPIO4 | Register select |
-| 5 | RW | GND | Write-only mode |
+| 5 | RW | GND | Write-only mode (if the pin exists) |
 | 6 | E | GPIO16 | Enable |
-| 7 | DB0 | Not connected | 4-bit mode |
-| 8 | DB1 | Not connected | 4-bit mode |
-| 9 | DB2 | Not connected | 4-bit mode |
-| 10 | DB3 | Not connected | 4-bit mode |
-| 11 | DB4 | GPIO17 | Data bit 4 |
-| 12 | DB5 | GPIO18 | Data bit 5 |
-| 13 | DB6 | GPIO19 | Data bit 6 |
-| 14 | DB7 | GPIO23 | Data bit 7 |
+| 7 | D0 / DB0 | Not connected | Unused in 4-bit mode |
+| 8 | D1 / DB1 | Not connected | Unused in 4-bit mode |
+| 9 | D2 / DB2 | Not connected | Unused in 4-bit mode |
+| 10 | D3 / DB3 | Not connected | Unused in 4-bit mode |
+| 11 | D4 / DB4 | GPIO17 | Data bit 4 |
+| 12 | D5 / DB5 | GPIO18 | Data bit 5 |
+| 13 | D6 / DB6 | GPIO19 | Data bit 6 |
+| 14 | D7 / DB7 | GPIO23 | Data bit 7 |
 | 15 | A / LED+ | 5 V through 220 ohm | Backlight anode |
 | 16 | K / LED- | GND | Backlight cathode |
 
@@ -236,21 +244,46 @@ the same I2C bus as the AS5600.
 
 ---
 
-## 8. Complete Connection Checklist
+## 8. Wi-Fi (F1 Telemetry)
+
+F1 25 telemetry is received over the ESP32's **built-in 2.4 GHz Wi-Fi**, so
+there is **nothing extra to wire**. The antenna is on the ESP32 module itself.
+
+- The ESP32-WROOM-32 uses its onboard PCB antenna. Do not cover it with metal,
+  and avoid mounting the board inside a fully sealed metal enclosure if you
+  need reliable Wi-Fi.
+- **2.4 GHz only**: the ESP32 cannot join a 5 GHz SSID.
+- On first boot, the wheel starts the open setup network **`ARC-Racer-Setup`**.
+  Join it from a phone or laptop and browse to **`http://192.168.4.1/`** to pick
+  your home network and enter the password.
+- To re-open the portal later, **hold both paddles while powering on**, or send
+  `wifi reset` in the serial console. No serial connection is needed for normal
+  setup.
+- In F1 25, open **Settings -> Telemetry Settings** and use the IP shown on the
+  LCD, port **20777**, and UDP format **2025** or **2026 Season Pack**.
+- The PC and ESP32 must be on the same LAN. Disable guest-network AP/client
+  isolation and allow inbound UDP `20777` through the PC firewall.
+
+---
+
+## 9. Complete Connection Checklist
 
 - [ ] AS5600 VCC to **3.3 V**, GND to GND, SDA to GPIO21, SCL to GPIO22.
 - [ ] All six switches: **COM to GND**, **NO to the assigned GPIO**.
 - [ ] Status LED (or onboard LED) on GPIO2 with the correct polarity.
-- [ ] Parallel LCD: 5 V, GND, contrast pot, RS/EN/DB4-DB7 as listed.
+- [ ] Parallel LCD: 5 V, GND, contrast pot, RS/EN/D4-D7 as listed; **D0-D3
+      left unconnected**; **RW to GND if the pin exists**.
 - [ ] I2C LCD: VCC, GND, SDA, SCL, address set correctly.
 - [ ] Common ground between every module and the supply.
 - [ ] No 5 V connection to any GPIO.
 - [ ] Encoder magnet centred on the shaft with a 0.5-3 mm gap.
+- [ ] Wi-Fi: 2.4 GHz network available; setup portal reachable at
+      `http://192.168.4.1/` (no wiring required).
 - [ ] Wiring secured and strain-relieved before power-up.
 
 ---
 
-## 9. First Power-Up
+## 10. First Power-Up
 
 1. Connect USB or the 5 V supply with the ESP32 unplugged from the wheel loom
    if possible, and check for shorts first.
@@ -258,8 +291,13 @@ the same I2C bus as the AS5600.
 3. Expect messages similar to:
 
    ```text
-   ARC-Racer Wheel firmware v1.0.0
+   ARC-Racer Wheel firmware v1.1.0
    BLE name: ARC-Racer Wheel
+   Type 'help' for commands.
+   Wi-Fi: credentials not configured
+   Wi-Fi: setup AP "ARC-Racer-Setup" at http://192.168.4.1/
+   Wi-Fi: connect to that network to choose your Wi-Fi and password
+   F1 UDP: listening on port 20777
    AS5600 encoder: found
    Magnet: OK (status=0x20)
    Steering range: 900 deg, invert=0
@@ -267,13 +305,17 @@ the same I2C bus as the AS5600.
    Pair with 'ARC-Racer Wheel' from your PC's Bluetooth settings.
    ```
 
-4. If the encoder is not found, recheck 3.3 V, GND, SDA/SCL, and pull-ups.
-5. Calibrate with `center`, `range`, `invert`, and `save` as described in
+4. The LCD shows `WIFI SETUP` / `192.168.4.1`. Join **`ARC-Racer-Setup`** and
+   open **`http://192.168.4.1/`** to save your 2.4 GHz network. The serial log
+   then prints `Wi-Fi: connected to ...` with the wheel's IP address, and the
+   LCD changes to `F1 WAIT UDP`.
+5. If the encoder is not found, recheck 3.3 V, GND, SDA/SCL, and pull-ups.
+6. Calibrate with `center`, `range`, `invert`, and `save` as described in
    [`README.md`](README.md).
 
 ---
 
-## 10. Safety and Reliability Notes
+## 11. Safety and Reliability Notes
 
 - **Disconnect power before changing wiring.**
 - **Never apply 5 V to an ESP32 GPIO.** It can destroy the pin or the board.
