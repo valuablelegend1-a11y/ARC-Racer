@@ -262,6 +262,30 @@ waiting screen.
 - Use `f1` in the serial console to see packet counts, detected format, player
   index, and the last packet size.
 
+### 5. Console support (PS5 / Xbox)
+
+The **telemetry and LCD dash work on consoles**, but the **wheel input does not**.
+
+| Part | PS5 | Xbox | PC |
+| --- | --- | --- | --- |
+| F1 25 UDP telemetry to the ESP32 | ✅ | ✅ | ✅ |
+| 16x2 LCD dash + gear-change LED | ✅ | ✅ | ✅ |
+| ESP32 as the steering/button controller | ❌ | ❌ | ✅ |
+
+- **Telemetry:** PS5 and Xbox versions of F1 25 expose the same UDP telemetry
+  options. In the game set **UDP IP** to the ESP32's IP (shown on the LCD),
+  **Port `20777`**, and format **`2025`** or **`2026 Season Pack`**. The console
+  and the ESP32 must be on the same network.
+- **Wheel input:** the ESP32 presents a **generic BLE HID gamepad**. PS5 and Xbox
+  only accept their own controllers (DualSense / Xbox wireless) or officially
+  licensed wheels, so the ESP32 is **not recognised as a controller** on a
+  console.
+- **To use the ESP32 wheel on PS5:** keep a DualSense (or a licensed wheel) as
+  the actual controller and use the ESP32 only for the dash. The ESP32 wheel
+  itself needs a **PC** for input.
+- A PC in the middle (for example with a controller-remapping tool) can bridge a
+  PS5 pad to the game, but it cannot make the ESP32 appear as a PS5 controller.
+
 ---
 
 ## Calibration
@@ -498,6 +522,9 @@ Code/
 ## Notes and Limits
 
 - **BLE + Wi-Fi only**: no USB HID on the ESP32-WROOM-32.
+- **PC input only**: generic BLE HID is not accepted by PS5 or Xbox as a
+  controller. Console use is limited to the F1 telemetry dash; see
+  [Console support](#5-console-support-ps5--xbox).
 - **3.3 V logic**: never feed 5 V into a GPIO.
 - The generic build exposes both an X axis and the HID steering control. Some
   games only read one of them; bind whichever appears in the game.
